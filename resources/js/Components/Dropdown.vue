@@ -28,9 +28,11 @@ onMounted(() => document.addEventListener('keydown', closeOnEscape));
 onUnmounted(() => document.removeEventListener('keydown', closeOnEscape));
 
 const widthClass = computed(() => {
+    const widthKey = props.width != null ? props.width.toString() : '48';
+
     return {
         '48': 'w-48',
-    }[props.width.toString()];
+    }[widthKey] ?? 'w-48';
 });
 
 const alignmentClasses = computed(() => {

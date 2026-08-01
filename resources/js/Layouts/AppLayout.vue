@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { useToast } from 'vue-toastification';
 import ApplicationMark from '@/Components/ApplicationMark.vue';
 import Banner from '@/Components/Banner.vue';
 import Dropdown from '@/Components/Dropdown.vue';
@@ -12,7 +13,46 @@ defineProps({
     title: String,
 });
 
+const page = usePage();
+const toast = useToast();
 const showingNavigationDropdown = ref(false);
+const authUser = computed(() => page.props.auth?.user ?? {});
+const jetstream = computed(() => page.props.jetstream ?? {});
+const userRole = computed(() => authUser.value?.role ?? 'customer');
+const currentTeam = computed(() => authUser.value?.current_team ?? null);
+const allTeams = computed(() => authUser.value?.all_teams ?? []);
+const currentTeamId = computed(() => authUser.value?.current_team_id ?? null);
+const hasTeamFeatures = computed(() => Boolean(jetstream.value?.hasTeamFeatures));
+const canCreateTeams = computed(() => Boolean(jetstream.value?.canCreateTeams));
+const managesProfilePhotos = computed(() => Boolean(jetstream.value?.managesProfilePhotos));
+const hasApiFeatures = computed(() => Boolean(jetstream.value?.hasApiFeatures));
+const hasMultipleTeams = computed(() => allTeams.value.length > 1);
+
+watch(
+    () => page.props.flash,
+    (flash) => {
+        if (!flash) {
+            return;
+        }
+
+        if (flash.success) {
+            toast.success(flash.success);
+        }
+
+        if (flash.error) {
+            toast.error(flash.error);
+        }
+
+        if (flash.warning) {
+            toast.warning(flash.warning);
+        }
+
+        if (flash.info) {
+            toast.info(flash.info);
+        }
+    },
+    { immediate: true, deep: true }
+);
 
 const switchToTeam = (team) => {
     router.put(route('current-team.update'), {
@@ -34,22 +74,53 @@ const logout = () => {
         <Banner />
 
         <div class="min-h-screen bg-gray-100">
-            <nav class="bg-white border-b border-gray-100">
+            <nav class="border-b border-gray-100 bg-white shadow-sm">
                 <!-- Primary Navigation Menu -->
                 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div class="flex justify-between h-16">
                         <div class="flex">
                             <!-- Logo -->
                             <div class="shrink-0 flex items-center">
-                                <Link :href="route('dashboard')">
-                                    <ApplicationMark class="block h-9 w-auto" />
+                                <Link :href="route('dashboard')" class="flex items-center gap-3 rounded-lg px-2 py-1">
+                                    <img src="/images/logo.png" alt="Gear Zone" class="h-9 w-auto" />
+                                    <span class="text-lg font-semibold text-[#0F4C81]">Gear Zone</span>
                                 </Link>
                             </div>
 
                             <!-- Navigation Links -->
                             <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                                <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
+                                <NavLink v-if="userRole !== 'customer'" :href="route('dashboard')" :active="route().current('dashboard')" class="text-[#0F4C81]">
                                     Dashboard
+                                </NavLink>
+                                <NavLink v-if="userRole === 'customer'" :href="route('customer.shop')" :active="route().current('customer.shop')" class="text-[#0F4C81]">
+                                    Shop
+                                </NavLink>
+                                <NavLink v-if="userRole === 'customer'" :href="route('customer.cart')" :active="route().current('customer.cart')" class="text-[#0F4C81]">
+                                    Cart
+                                </NavLink>
+                                <NavLink v-if="userRole === 'customer'" :href="route('customer.orders')" :active="route().current('customer.orders')" class="text-[#0F4C81]">
+                                    My Orders
+                                </NavLink>
+                                <NavLink v-if="userRole === 'staff'" :href="route('staff.inventory')" :active="route().current('staff.inventory')" class="text-[#0F4C81]">
+                                    Products
+                                </NavLink>
+                                <NavLink v-if="userRole === 'staff'" :href="route('orders.index')" :active="route().current('orders.index')" class="text-[#0F4C81]">
+                                    Orders
+                                </NavLink>
+                                <NavLink v-if="userRole === 'staff'" :href="route('staff.pos')" :active="route().current('staff.pos')" class="text-[#0F4C81]">
+                                    POS
+                                </NavLink>
+                                <NavLink v-if="userRole === 'admin'" :href="route('inventory.products.index')" :active="route().current('inventory.products.index')" class="text-[#0F4C81]">
+                                    Products
+                                </NavLink>
+                                <NavLink v-if="userRole === 'admin'" :href="route('orders.index')" :active="route().current('orders.index')" class="text-[#0F4C81]">
+                                    Orders
+                                </NavLink>
+                                <NavLink v-if="userRole === 'admin'" :href="route('staff.pos')" :active="route().current('staff.pos')" class="text-[#0F4C81]">
+                                    POS
+                                </NavLink>
+                                <NavLink v-if="userRole === 'admin'" :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="text-[#0F4C81]">
+                                    Users
                                 </NavLink>
                             </div>
                         </div>
@@ -57,11 +128,11 @@ const logout = () => {
                         <div class="hidden sm:flex sm:items-center sm:ms-6">
                             <div class="ms-3 relative">
                                 <!-- Teams Dropdown -->
-                                <Dropdown v-if="$page.props.jetstream.hasTeamFeatures" align="right" width="60">
+                                <Dropdown v-if="hasTeamFeatures && currentTeam" align="right" width="60">
                                     <template #trigger>
                                         <span class="inline-flex rounded-md">
                                             <button type="button" class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none focus:bg-gray-50 active:bg-gray-50 transition ease-in-out duration-150">
-                                                {{ $page.props.auth.user.current_team.name }}
+                                                {{ currentTeam.name }}
 
                                                 <svg class="ms-2 -me-0.5 size-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 15L12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9" />
@@ -78,27 +149,27 @@ const logout = () => {
                                             </div>
 
                                             <!-- Team Settings -->
-                                            <DropdownLink :href="route('teams.show', $page.props.auth.user.current_team)">
+                                            <DropdownLink v-if="currentTeam" :href="route('teams.show', currentTeam)">
                                                 Team Settings
                                             </DropdownLink>
 
-                                            <DropdownLink v-if="$page.props.jetstream.canCreateTeams" :href="route('teams.create')">
+                                            <DropdownLink v-if="canCreateTeams" :href="route('teams.create')">
                                                 Create New Team
                                             </DropdownLink>
 
                                             <!-- Team Switcher -->
-                                            <template v-if="$page.props.auth.user.all_teams.length > 1">
+                                            <template v-if="hasMultipleTeams">
                                                 <div class="border-t border-gray-200" />
 
                                                 <div class="block px-4 py-2 text-xs text-gray-400">
                                                     Switch Teams
                                                 </div>
 
-                                                <template v-for="team in $page.props.auth.user.all_teams" :key="team.id">
+                                                <template v-for="team in allTeams" :key="team.id">
                                                     <form @submit.prevent="switchToTeam(team)">
                                                         <DropdownLink as="button">
                                                             <div class="flex items-center">
-                                                                <svg v-if="team.id == $page.props.auth.user.current_team_id" class="me-2 size-5 text-green-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                                                <svg v-if="team.id == currentTeamId" class="me-2 size-5 text-green-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                                 </svg>
 
@@ -117,13 +188,13 @@ const logout = () => {
                             <div class="ms-3 relative">
                                 <Dropdown align="right" width="48">
                                     <template #trigger>
-                                        <button v-if="$page.props.jetstream.managesProfilePhotos" class="flex text-sm border-2 border-transparent rounded-full focus:outline-none focus:border-gray-300 transition">
-                                            <img class="size-8 rounded-full object-cover" :src="$page.props.auth.user.profile_photo_url" :alt="$page.props.auth.user.name">
+                                        <button v-if="managesProfilePhotos" class="flex text-sm border-2 border-transparent rounded-full focus:outline-none focus:border-gray-300 transition">
+                                            <img class="size-8 rounded-full object-cover" :src="authUser.profile_photo_url" :alt="authUser.name">
                                         </button>
 
                                         <span v-else class="inline-flex rounded-md">
                                             <button type="button" class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none focus:bg-gray-50 active:bg-gray-50 transition ease-in-out duration-150">
-                                                {{ $page.props.auth.user.name }}
+                                                {{ authUser.name }}
 
                                                 <svg class="ms-2 -me-0.5 size-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
@@ -142,7 +213,7 @@ const logout = () => {
                                             Profile
                                         </DropdownLink>
 
-                                        <DropdownLink v-if="$page.props.jetstream.hasApiFeatures" :href="route('api-tokens.index')">
+                                        <DropdownLink v-if="hasApiFeatures" :href="route('api-tokens.index')">
                                             API Tokens
                                         </DropdownLink>
 
@@ -191,24 +262,54 @@ const logout = () => {
                 <!-- Responsive Navigation Menu -->
                 <div :class="{'block': showingNavigationDropdown, 'hidden': ! showingNavigationDropdown}" class="sm:hidden">
                     <div class="pt-2 pb-3 space-y-1">
-                        <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
+                        <ResponsiveNavLink v-if="userRole !== 'customer'" :href="route('dashboard')" :active="route().current('dashboard')">
                             Dashboard
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'customer'" :href="route('customer.shop')" :active="route().current('customer.shop')">
+                            Shop
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'customer'" :href="route('customer.cart')" :active="route().current('customer.cart')">
+                            Cart
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'customer'" :href="route('customer.orders')" :active="route().current('customer.orders')">
+                            My Orders
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'staff'" :href="route('staff.inventory')" :active="route().current('staff.inventory')">
+                            Products
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'staff'" :href="route('orders.index')" :active="route().current('orders.index')">
+                            Orders
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'staff'" :href="route('staff.pos')" :active="route().current('staff.pos')">
+                            POS
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'admin'" :href="route('inventory.products.index')" :active="route().current('inventory.products.index')">
+                            Products
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'admin'" :href="route('orders.index')" :active="route().current('orders.index')">
+                            Orders
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'admin'" :href="route('staff.pos')" :active="route().current('staff.pos')">
+                            POS
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="userRole === 'admin'" :href="route('admin.users.index')" :active="route().current('admin.users.index')">
+                            Users
                         </ResponsiveNavLink>
                     </div>
 
                     <!-- Responsive Settings Options -->
                     <div class="pt-4 pb-1 border-t border-gray-200">
                         <div class="flex items-center px-4">
-                            <div v-if="$page.props.jetstream.managesProfilePhotos" class="shrink-0 me-3">
-                                <img class="size-10 rounded-full object-cover" :src="$page.props.auth.user.profile_photo_url" :alt="$page.props.auth.user.name">
+                            <div v-if="managesProfilePhotos" class="shrink-0 me-3">
+                                <img class="size-10 rounded-full object-cover" :src="authUser.profile_photo_url" :alt="authUser.name">
                             </div>
 
                             <div>
                                 <div class="font-medium text-base text-gray-800">
-                                    {{ $page.props.auth.user.name }}
+                                    {{ authUser.name }}
                                 </div>
                                 <div class="font-medium text-sm text-gray-500">
-                                    {{ $page.props.auth.user.email }}
+                                    {{ authUser.email }}
                                 </div>
                             </div>
                         </div>
@@ -218,7 +319,7 @@ const logout = () => {
                                 Profile
                             </ResponsiveNavLink>
 
-                            <ResponsiveNavLink v-if="$page.props.jetstream.hasApiFeatures" :href="route('api-tokens.index')" :active="route().current('api-tokens.index')">
+                            <ResponsiveNavLink v-if="hasApiFeatures" :href="route('api-tokens.index')" :active="route().current('api-tokens.index')">
                                 API Tokens
                             </ResponsiveNavLink>
 
@@ -230,7 +331,7 @@ const logout = () => {
                             </form>
 
                             <!-- Team Management -->
-                            <template v-if="$page.props.jetstream.hasTeamFeatures">
+                            <template v-if="hasTeamFeatures">
                                 <div class="border-t border-gray-200" />
 
                                 <div class="block px-4 py-2 text-xs text-gray-400">
@@ -238,27 +339,27 @@ const logout = () => {
                                 </div>
 
                                 <!-- Team Settings -->
-                                <ResponsiveNavLink :href="route('teams.show', $page.props.auth.user.current_team)" :active="route().current('teams.show')">
+                                <ResponsiveNavLink v-if="currentTeam" :href="route('teams.show', currentTeam)" :active="route().current('teams.show')">
                                     Team Settings
                                 </ResponsiveNavLink>
 
-                                <ResponsiveNavLink v-if="$page.props.jetstream.canCreateTeams" :href="route('teams.create')" :active="route().current('teams.create')">
+                                <ResponsiveNavLink v-if="canCreateTeams" :href="route('teams.create')" :active="route().current('teams.create')">
                                     Create New Team
                                 </ResponsiveNavLink>
 
                                 <!-- Team Switcher -->
-                                <template v-if="$page.props.auth.user.all_teams.length > 1">
+                                <template v-if="hasMultipleTeams">
                                     <div class="border-t border-gray-200" />
 
                                     <div class="block px-4 py-2 text-xs text-gray-400">
                                         Switch Teams
                                     </div>
 
-                                    <template v-for="team in $page.props.auth.user.all_teams" :key="team.id">
+                                    <template v-for="team in allTeams" :key="team.id">
                                         <form @submit.prevent="switchToTeam(team)">
                                             <ResponsiveNavLink as="button">
                                                 <div class="flex items-center">
-                                                    <svg v-if="team.id == $page.props.auth.user.current_team_id" class="me-2 size-5 text-green-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                                    <svg v-if="team.id == currentTeamId" class="me-2 size-5 text-green-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                     </svg>
                                                     <div>{{ team.name }}</div>
